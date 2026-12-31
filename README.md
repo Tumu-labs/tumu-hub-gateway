@@ -1,10 +1,10 @@
 # Tumu Hub Gateway
 
-基于 Hono 5、Node.js 24 和 PostgreSQL 的前端网关。应用配置、域名映射和发布历史都保存在 PostgreSQL 中。每次匹配应用时直接查库，配置提交后各实例在下一次请求中即可读到新值。
+基于 Hono 5、Node.js 24 和 PostgreSQL 的前端网关。应用配置、域名映射和发布历史都保存在 PostgreSQL 中，无需 Nacos。每次匹配应用时直接查库，配置提交后各实例在下一次请求中即可读到新值。
 
 ## 本地启动
 
-需要 Node.js ≥ 24.12 和 pnpm 12。自带的 Compose 文件仅启动本地开发用的 PostgreSQL 17，也可以直接使用已有的 PostgreSQL 数据库。
+需要 Node.js ≥ 24.12 和 pnpm 12。自带的 Compose 文件仅启动本地开发用的 PostgreSQL 19，也可以直接使用已有的 PostgreSQL 数据库。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -97,14 +97,41 @@ curl -X PATCH "$BASE/gw-api/apps/docs" -H "Authorization: Bearer $TOKEN" \
 - `/api`、`/api/*`、`/oauth/token`：透传到 `API_ORIGIN`，保留业务凭据、方法、路径、查询、请求体和响应状态。上游连接失败返回 `502`，等待响应超时返回 `504`。
 - `GET /health`、管理接口、应用信息和业务 API 优先于页面托管。响应携带 `X-Trace-ID`。
 
+## 项目结构
+
+```text
+src/
+  server.ts          读取环境变量、创建连接池、启动和关闭 HTTP 服务
+  app.ts             组装 Hono 中间件和路由，可注入不同的应用仓储
+  config.ts          环境变量校验
+  errors.ts          可向调用方展示的业务错误
+  db/                PostgreSQL 连接池、事务和迁移执行器
+  http/              JSON 校验、统一错误响应和上游请求转发
+  modules/
+    apps/            应用配置、域名匹配、版本发布与历史
+    hosting/         应用信息、SPA 和 SSG 静态资源托管
+    api-proxy/       业务 API 与 OAuth 代理
+    health/          健康检查
+migrations/          按编号执行的 SQL 文件
+test/
+  unit/              配置、业务规则和路径处理
+  http/              路由、鉴权和本地上下游转发
+  integration/       真实 PostgreSQL 上的迁移、事务和跨实例行为
+  helpers/           隔离测试环境、模拟仓储和临时 HTTP 服务
+```
+
+`apps` 模块中，`routes.ts` 解析 HTTP 请求，`schema.ts` 定义输入规则，`service.ts` 处理业务逻辑。`model.ts` 定义数据类型和仓储接口，`repository.ts` 实现 PostgreSQL 查询。新增接口时可直接用模拟仓储测试路由；涉及 SQL 的改动还需添加集成测试。页面托管使用通配路由，在 `app.ts` 中最后注册。
+
 ## 测试和构建
 
 ```sh
-pnpm check       # 格式、类型和无需数据库的测试
+pnpm check       # Prettier、Oxlint、类型检查、单元和 HTTP 测试
 pnpm test:db     # 在 TEST_DATABASE_URL 下创建独立临时 schema，结束后删除
 pnpm build
 pnpm start
 ```
+
+GitHub Actions 在提交到 `main` 和打开或更新拉取请求时执行 `pnpm check`、PostgreSQL 19 集成测试和构建。`pnpm test:db` 只读取 `TEST_DATABASE_URL`，请使用独立测试库。
 
 迁移脚本按文件名顺序执行 `migrations/` 中未应用的 SQL，使用事务和数据库锁防止重复执行。增加表结构时新增编号文件，部署前单独执行迁移。
 

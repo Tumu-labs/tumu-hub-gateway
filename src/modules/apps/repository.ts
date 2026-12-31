@@ -1,16 +1,8 @@
-import type { Pool, PoolClient } from 'pg';
-import { transaction } from '../db/pool.ts';
-import type { CreateApp, Publication, Route, UpdateApp } from './schema.ts';
-
-export interface App {
-  appId: string;
-  name: string;
-  domain: string;
-  url: string | null;
-  version: string | null;
-  type: 'spa' | 'ssg';
-  env: Record<string, string>;
-}
+import { DatabaseError, type Pool, type PoolClient } from 'pg';
+import { transaction } from '../../db/pool.ts';
+import { DomainError } from '../../errors.ts';
+import type { App, AppRepository, MatchedApp, Release } from './model.ts';
+import type { Route } from './schema.ts';
 
 const fields = `a.app_id AS "appId", a.name, a.url, a.version, a.type`;
 const configFields = `${fields}, a.env,
@@ -32,9 +24,18 @@ async function insertRoutes(client: PoolClient, id: string, routes: Route[]) {
   );
 }
 
-export type MatchedApp = Omit<App, 'domain' | 'env'> & { prefix: string };
+async function saveConfig<T>(db: Pool, write: (client: PoolClient) => Promise<T>) {
+  try {
+    return await transaction(db, write);
+  } catch (error) {
+    if (error instanceof DatabaseError && error.code === '23505') {
+      throw new DomainError('conflict', 'App ID or domain path already exists', { cause: error });
+    }
+    throw error;
+  }
+}
 
-export function appRepository(db: Pool) {
+export function createAppRepository(db: Pool): AppRepository {
   return {
     async count() {
       const { rows } = await db.query<{ count: number }>('SELECT count(*)::int AS count FROM apps');
@@ -48,19 +49,19 @@ export function appRepository(db: Pool) {
       return rows;
     },
 
-    async find(id: string) {
+    async find(id) {
       const { rows } = await db.query<App>(`SELECT ${configFields} FROM apps a WHERE app_id = $1`, [
         id,
       ]);
       return rows[0];
     },
 
-    async findByDomain({ host, prefix }: Route) {
+    async findByDomain({ host, prefix }) {
       const { rows } = await db.query<App>(`SELECT ${configFields} ${matchRoute}`, [host, prefix]);
       return rows[0];
     },
 
-    async resolve(host: string, path: string) {
+    async resolve(host, path) {
       const { rows } = await db.query<MatchedApp>(`SELECT ${fields}, r.prefix ${matchRoute}`, [
         host,
         path,
@@ -68,8 +69,8 @@ export function appRepository(db: Pool) {
       return rows[0];
     },
 
-    async create(id: string, input: CreateApp) {
-      await transaction(db, async (client) => {
+    async create(id, input) {
+      await saveConfig(db, async (client) => {
         await client.query(
           `INSERT INTO apps (app_id, name, url, version, type, env) VALUES ($1, $2, $3, $4, $5, $6)`,
           [id, input.name, input.url, input.version, input.type ?? 'spa', input.env ?? {}],
@@ -78,8 +79,8 @@ export function appRepository(db: Pool) {
       });
     },
 
-    async update(id: string, patch: UpdateApp) {
-      return transaction(db, async (client) => {
+    async update(id, patch) {
+      return saveConfig(db, async (client) => {
         const { rowCount } = await client.query(
           `UPDATE apps SET name = coalesce($2, name), type = coalesce($3, type),
              url = CASE WHEN $4 THEN $5 ELSE url END, env = coalesce($6, env), updated_at = now()
@@ -94,12 +95,12 @@ export function appRepository(db: Pool) {
       });
     },
 
-    async remove(id: string) {
+    async remove(id) {
       const { rowCount } = await db.query('DELETE FROM apps WHERE app_id = $1', [id]);
       return rowCount === 1;
     },
 
-    async publish(id: string, release: Publication) {
+    async publish(id, release) {
       // 更新当前版本和追加历史共用一条语句；同一应用的并发发布由行锁串行化。
       const { rowCount } = await db.query(
         `WITH updated AS (
@@ -112,8 +113,8 @@ export function appRepository(db: Pool) {
       return rowCount === 1;
     },
 
-    async history(id: string) {
-      const { rows } = await db.query<{ history: (Publication & { time: string })[] }>(
+    async history(id) {
+      const { rows } = await db.query<{ history: Release[] }>(
         `SELECT ARRAY(
            SELECT json_build_object('version', version, 'commit', commit_hash,
              'commitMsg', commit_msg, 'publisher', publisher, 'time', published_at)
@@ -125,5 +126,3 @@ export function appRepository(db: Pool) {
     },
   };
 }
-
-export type AppRepository = ReturnType<typeof appRepository>;

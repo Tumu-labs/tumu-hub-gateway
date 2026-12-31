@@ -1,58 +1,25 @@
-import { STATUS_CODES } from 'node:http';
 import { Hono } from 'hono';
-import { HTTPException } from 'hono/http-exception';
 import { requestId } from 'hono/request-id';
-import { DatabaseError, type Pool } from 'pg';
-import { ZodError } from 'zod';
-import { appRepository } from './apps/repository.ts';
-import { managementRoutes } from './apps/routes.ts';
 import type { Config } from './config.ts';
-import { gatewayRoutes } from './gateway.ts';
+import { failure, handleError } from './http/responses.ts';
+import { apiProxyRoutes } from './modules/api-proxy/routes.ts';
+import type { AppRepository } from './modules/apps/model.ts';
+import { managementRoutes } from './modules/apps/routes.ts';
+import { createAppService } from './modules/apps/service.ts';
+import { healthRoutes } from './modules/health/routes.ts';
+import { hostingRoutes } from './modules/hosting/routes.ts';
 
-function failure(code: number, message = STATUS_CODES[code]) {
-  return { code, success: false, data: null, message };
-}
-
-export function createApp(pool: Pool, config: Config) {
+export function createApp(repository: AppRepository, config: Config) {
   const app = new Hono({ strict: false });
-  const apps = appRepository(pool);
+  const apps = createAppService(repository);
   app.use(requestId({ headerName: 'X-Trace-ID' }));
   app.notFound((c) => c.json(failure(404), 404));
-  app.onError((error, c) => {
-    if (error instanceof HTTPException) {
-      const challenge = error.res?.headers.get('WWW-Authenticate');
-      if (challenge) c.header('WWW-Authenticate', challenge);
-      return c.json(failure(error.status, error.message || undefined), error.status);
-    }
-    if (error instanceof ZodError) {
-      const issue = error.issues[0];
-      const field = issue?.path.join('.') || 'request';
-      return c.json(failure(400, `Invalid ${field}: ${issue?.message}`), 400);
-    }
-    if (error instanceof DatabaseError && error.code === '23505') {
-      return c.json(failure(409, 'App ID or domain path already exists'), 409);
-    }
-    console.error('Request failed', {
-      traceId: c.get('requestId'),
-      error: error.name,
-      code: 'code' in error ? error.code : undefined,
-    });
-    return c.json(failure(500), 500);
-  });
+  app.onError(handleError);
 
-  app.get('/health', async (c) => {
-    c.header('Cache-Control', 'no-store');
-    try {
-      const configCount = await apps.count();
-      return c.json({ status: 'healthy', initialized: true, configCount });
-    } catch {
-      return c.json(
-        { status: 'unhealthy', initialized: false, reason: 'database_unavailable' },
-        503,
-      );
-    }
-  });
+  app.route('/health', healthRoutes(apps.count));
   app.route('/gw-api', managementRoutes(apps, config));
-  app.route('/', gatewayRoutes(apps, config));
+  app.route('/', apiProxyRoutes(config));
+  // 页面托管包含 GET 通配路由，始终最后注册。
+  app.route('/', hostingRoutes(apps.resolve, config));
   return app;
 }

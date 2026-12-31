@@ -1,36 +1,16 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
-import test, { type TestContext } from 'node:test';
-import { createApp } from '../src/app.ts';
-import { loadConfig } from '../src/config.ts';
-import { migrate } from '../src/db/migrate.ts';
-import { createPool } from '../src/db/pool.ts';
-import { listen, token } from './helpers.ts';
+import test from 'node:test';
+import type { Pool } from 'pg';
+import { createApp } from '../../src/app.ts';
+import { loadConfig } from '../../src/config.ts';
+import { migrate } from '../../src/db/migrate.ts';
+import { createAppRepository } from '../../src/modules/apps/repository.ts';
+import { database } from '../helpers/database.ts';
+import { listen, token } from '../helpers/http.ts';
 
-async function database(t: TestContext) {
-  const connection = process.env.TEST_DATABASE_URL;
-  assert.ok(connection, 'Set TEST_DATABASE_URL to run the PostgreSQL integration tests');
-  const schema = `gateway_test_${randomUUID().replaceAll('-', '')}`;
-  const admin = createPool(connection);
-  const url = new URL(connection);
-  url.searchParams.set('options', `-c search_path=${schema}`);
-  const pool = createPool(url.href);
-  t.after(async () => {
-    await pool.end();
-    try {
-      await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
-    } finally {
-      await admin.end();
-    }
-  });
-  await admin.query(`CREATE SCHEMA ${schema}`);
-  const { rows } = await pool.query('SELECT current_schema()');
-  assert.equal(rows[0].current_schema, schema);
-  return pool;
-}
-
-function client(pool: ReturnType<typeof createPool>, origins = '') {
-  const app = createApp(pool, loadConfig({ ADMIN_TOKEN: token, ASSET_ORIGINS: origins }));
+function client(pool: Pool, origins = '') {
+  const config = loadConfig({ ADMIN_TOKEN: token, ASSET_ORIGINS: origins });
+  const app = createApp(createAppRepository(pool), config);
   const manage = async (path: string, method = 'GET', input?: unknown, expected = 200) => {
     const response = await app.request(`/gw-api${path}`, {
       method,

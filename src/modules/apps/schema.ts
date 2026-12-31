@@ -42,14 +42,14 @@ const domain = z
   .refine((routes) => new Set(routes.map((r) => r.host + r.prefix)).size === routes.length);
 
 // 写入配置和实际回源时都检查：运行中允许的源站可能与写入时不同。
-export function assetBase(value: string | null, origins: string[]): URL | null {
+export function assetBase(value: string | null, origins: readonly string[]): URL | null {
   if (!value || !/^https?:\/\//i.test(value) || /[?#\\]/.test(value)) return null;
   const url = URL.parse(value);
   if (!url || !origins.includes(url.origin) || url.username || url.password) return null;
   return url;
 }
 
-export function appSchemas(assetOrigins: string[]) {
+export function appSchemas(assetOrigins: readonly string[]) {
   const url = z
     .string()
     .trim()
