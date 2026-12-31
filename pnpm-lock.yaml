@@ -169,6 +169,15 @@ importers:
       '@hono/node-server':
         specifier: 2.2.0
         version: 2.2.0(hono@5.0.7)
+      '@neondatabase/serverless':
+        specifier: 1.2.2
+        version: 1.2.2
+      dotenv:
+        specifier: 18.0.10
+        version: 18.0.10
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@neondatabase/serverless@1.2.2)(@types/pg@8.23.1)(pg@8.23.1)
       hono:
         specifier: 5.0.7
         version: 5.0.7
@@ -202,6 +211,10 @@ packages:
     engines: {node: '>=22.12.0'}
     peerDependencies:
       hono: ^4 || ^5.0.0-0
+
+  '@neondatabase/serverless@1.2.2':
+    resolution: {integrity: sha512-Zkq+/V9o34IKntqe8c0JMjxQ+MLF/t695x4IXHMKchHk/rn8rqpC1oZ3qouh1UFMDr/nRlrCtSlcsaxTmeclJg==}
+    engines: {node: '>=19.0.0'}
 
   '@oxlint/binding-android-arm-eabi@1.100.0':
     resolution: {integrity: sha512-YGqFOt8pmJcA1s786dJQ2Q6qZJnhFMdyXHIePibyTOyLiGAVau7vZCmXYPi/OUP/hVb3dOYB0OYZgfjOWFL2Wg==}
@@ -457,6 +470,106 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  dotenv@18.0.10:
+    resolution: {integrity: sha512-89FAA1xchzK2mxVWdr5F/0rldwiueXs6zJM86rO66EzekR1iBdiXRthyG+m5GvkJaFH3C2LESzamTkgndmLT2A==}
+    engines: {node: '>=12'}
+    hasBin: true
+
+  drizzle-orm@0.45.4:
+    resolution: {integrity: sha512-NiM1YZpJ2UxyeE67DpDDZ+Tsw4YLX3trSlkNT7Tm9eKoUNb1LvaAaQzXgYQsWs+AQ9TUmmwMmBOCXuqqxUWKKQ==}
+    peerDependencies:
+      '@aws-sdk/client-rds-data': '>=3'
+      '@cloudflare/workers-types': '>=4'
+      '@electric-sql/pglite': '>=0.2.0'
+      '@libsql/client': '>=0.10.0'
+      '@libsql/client-wasm': '>=0.10.0'
+      '@neondatabase/serverless': '>=0.10.0'
+      '@netlify/db': '>=0.4.0'
+      '@op-engineering/op-sqlite': '>=2'
+      '@opentelemetry/api': ^1.4.1
+      '@planetscale/database': '>=1.13'
+      '@prisma/client': '*'
+      '@tidbcloud/serverless': '*'
+      '@types/better-sqlite3': '*'
+      '@types/pg': '*'
+      '@types/sql.js': '*'
+      '@upstash/redis': '>=1.34.7'
+      '@vercel/postgres': '>=0.8.0'
+      '@xata.io/client': '*'
+      better-sqlite3: '>=7'
+      bun-types: '*'
+      expo-sqlite: '>=14.0.0'
+      gel: '>=2'
+      knex: '*'
+      kysely: '*'
+      mysql2: '>=2'
+      pg: '>=8'
+      postgres: '>=3'
+      prisma: '*'
+      sql.js: '>=1'
+      sqlite3: '>=5'
+    peerDependenciesMeta:
+      '@aws-sdk/client-rds-data':
+        optional: true
+      '@cloudflare/workers-types':
+        optional: true
+      '@electric-sql/pglite':
+        optional: true
+      '@libsql/client':
+        optional: true
+      '@libsql/client-wasm':
+        optional: true
+      '@neondatabase/serverless':
+        optional: true
+      '@netlify/db':
+        optional: true
+      '@op-engineering/op-sqlite':
+        optional: true
+      '@opentelemetry/api':
+        optional: true
+      '@planetscale/database':
+        optional: true
+      '@prisma/client':
+        optional: true
+      '@tidbcloud/serverless':
+        optional: true
+      '@types/better-sqlite3':
+        optional: true
+      '@types/pg':
+        optional: true
+      '@types/sql.js':
+        optional: true
+      '@upstash/redis':
+        optional: true
+      '@vercel/postgres':
+        optional: true
+      '@xata.io/client':
+        optional: true
+      better-sqlite3:
+        optional: true
+      bun-types:
+        optional: true
+      expo-sqlite:
+        optional: true
+      gel:
+        optional: true
+      knex:
+        optional: true
+      kysely:
+        optional: true
+      mysql2:
+        optional: true
+      pg:
+        optional: true
+      postgres:
+        optional: true
+      prisma:
+        optional: true
+      sql.js:
+        optional: true
+      sqlite3:
+        optional: true
+
   hono@5.0.7:
     resolution: {integrity: sha512-YZ0M/t5liB3gN9ik2qzVucEixBVRT/Yv3RL4WrQH+LHD1Bkxk3GKaHJ+eAj+4LtLq+2rA1Ce2tsaO2pNW3e5nQ==}
     engines: {node: '>=22.12.0'}
@@ -553,6 +666,8 @@ snapshots:
   '@hono/node-server@2.2.0(hono@5.0.7)':
     dependencies:
       hono: 5.0.7
+
+  '@neondatabase/serverless@1.2.2': {}
 
   '@oxlint/binding-android-arm-eabi@1.100.0':
     optional: true
@@ -683,6 +798,14 @@ snapshots:
 
   '@typescript/typescript-win32-x64@7.1.2':
     optional: true
+
+  dotenv@18.0.10: {}
+
+  drizzle-orm@0.45.4(@neondatabase/serverless@1.2.2)(@types/pg@8.23.1)(pg@8.23.1):
+    optionalDependencies:
+      '@neondatabase/serverless': 1.2.2
+      '@types/pg': 8.23.1
+      pg: 8.23.1
 
   hono@5.0.7: {}
 

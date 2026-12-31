@@ -1,12 +1,12 @@
 import { serve } from '@hono/node-server';
 import { createApp } from './app.ts';
-import { databaseUrl, loadConfig } from './config.ts';
-import { createPool } from './db/pool.ts';
+import { loadConfig } from './config.ts';
+import { db } from './db.ts';
+import { closeDatabase } from './db/client.ts';
 import { createAppRepository } from './modules/apps/repository.ts';
 
 const config = loadConfig();
-const pool = createPool(databaseUrl());
-const app = createApp(createAppRepository(pool), config);
+const app = createApp(createAppRepository(db), config);
 
 const server = serve({ fetch: app.fetch, port: config.port }, ({ port }) => {
   console.log(`tumu-hub-gateway listening on port ${port}`);
@@ -16,7 +16,7 @@ const server = serve({ fetch: app.fetch, port: config.port }, ({ port }) => {
 function shutdown() {
   if (!server.listening) return;
   server.close(async () => {
-    await pool.end();
+    await closeDatabase(db);
   });
 }
 

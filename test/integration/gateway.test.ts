@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Pool } from 'pg';
 import { createApp } from '../../src/app.ts';
 import { loadConfig } from '../../src/config.ts';
 import { migrate } from '../../src/db/migrate.ts';
@@ -8,9 +7,9 @@ import { createAppRepository } from '../../src/modules/apps/repository.ts';
 import { database } from '../helpers/database.ts';
 import { listen, token } from '../helpers/http.ts';
 
-function client(pool: Pool, origins = '') {
+function client({ db, schema }: Awaited<ReturnType<typeof database>>, origins = '') {
   const config = loadConfig({ ADMIN_TOKEN: token, ASSET_ORIGINS: origins });
-  const app = createApp(createAppRepository(pool), config);
+  const app = createApp(createAppRepository(db, schema), config);
   const manage = async (path: string, method = 'GET', input?: unknown, expected = 200) => {
     const response = await app.request(`/gw-api${path}`, {
       method,
@@ -39,9 +38,9 @@ test('migration is serialized and repeatable, health checks the initialized sche
   const before = await app.request('/health');
   assert.equal(before.status, 503);
   assert.equal((await before.json()).reason, 'database_unavailable');
-  const results = await Promise.all([migrate(db), migrate(db)]);
+  const results = await Promise.all([migrate(db.pool), migrate(db.pool)]);
   assert.deepEqual(results.flat(), ['001_gateway.sql']);
-  assert.deepEqual(await migrate(db), []);
+  assert.deepEqual(await migrate(db.pool), []);
   const after = await app.request('/health');
   assert.equal(after.status, 200);
   assert.deepEqual(await after.json(), { status: 'healthy', initialized: true, configCount: 0 });
@@ -49,7 +48,7 @@ test('migration is serialized and repeatable, health checks the initialized sche
 
 test('CRUD, route conflicts, rollback and longest path matching across gateway instances', async (t) => {
   const db = await database(t);
-  await migrate(db);
+  await migrate(db.pool);
   const { manage } = client(db);
   const { app, info } = client(db);
   const main = {
@@ -91,11 +90,35 @@ test('CRUD, route conflicts, rollback and longest path matching across gateway i
   assert.equal((await info('/guide')).id, 'hub');
   await manage('/apps/docs', 'DELETE', undefined, 404);
   await manage('/apps/docs', 'PATCH', { name: 'Gone' }, 404);
+  await manage('/apps/docs', 'PATCH', { domain: 'alias.test' }, 404);
+  assert.equal((await info('/', 'alias.test')).id, 'hub');
+});
+
+test('concurrent route changes keep names, aliases and private settings together', async (t) => {
+  const db = await database(t);
+  await migrate(db.pool);
+  const { manage, info } = client(db);
+  await manage('/apps/site', 'POST', { name: 'Initial', domain: 'old.test,hub.test/site' });
+  const changes = ['alpha', 'beta'].map((name) => ({
+    name,
+    domain: `${name}.test,hub.test/site`,
+    env: { label: `站点 '${name}'` },
+  }));
+  await Promise.all(changes.map((input) => manage('/apps/site', 'PATCH', input)));
+  const { name, domain, env } = await manage('/apps/site');
+  assert.deepEqual(
+    { name, domain, env },
+    changes.find((change) => change.name === name),
+  );
+  assert.deepEqual(await info('/', 'old.test'), {});
+  assert.equal((await info('/site/details')).name, name);
+  assert.equal((await info('/', `${name}.test`)).id, 'site');
+  assert.equal(Object.keys(await manage('/platform')).length, 2);
 });
 
 test('concurrent releases keep the active version in sync with the most recent 50 history entries', async (t) => {
   const db = await database(t);
-  await migrate(db);
+  await migrate(db.pool);
   const { manage, info } = client(db);
   await manage('/apps/publish/hub', 'POST', { version: 'v0' }, 404);
   await manage('/apps/hub', 'POST', { name: 'Hub', domain: 'hub.test' });
@@ -113,7 +136,7 @@ test('concurrent releases keep the active version in sync with the most recent 5
   assert.equal(history[0].publisher, 'test');
   assert.ok(Date.parse(history[0].time));
   const count = async () =>
-    (await db.query('SELECT count(*)::int AS n FROM app_releases')).rows[0].n;
+    (await db.pool.query('SELECT count(*)::int AS n FROM app_releases')).rows[0].n;
   assert.equal(await count(), releases.length);
   await manage('/apps/hub', 'DELETE');
   assert.equal(await count(), 0);
@@ -138,7 +161,7 @@ test('hosting follows publications immediately and isolates static origins from 
     }
   });
   const db = await database(t);
-  await migrate(db);
+  await migrate(db.pool);
   const { app, manage } = client(db, origin);
   const request = (path: string) =>
     app.request(`http://hub.test${path}`, {

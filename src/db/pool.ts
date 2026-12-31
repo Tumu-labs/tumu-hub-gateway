@@ -1,10 +1,15 @@
 import { Pool, type PoolClient } from 'pg';
+import { isNeonUrl } from '../config.ts';
 
 export function createPool(connectionString: string): Pool {
+  const url = new URL(connectionString);
+  const neon = isNeonUrl(connectionString);
+  if (neon) url.searchParams.set('sslmode', 'verify-full');
   const pool = new Pool({
-    connectionString,
+    connectionString: url.href,
+    enableChannelBinding: url.searchParams.get('channel_binding') === 'require',
     application_name: 'tumu-hub-gateway',
-    connectionTimeoutMillis: 3_000,
+    connectionTimeoutMillis: neon ? 10_000 : 3_000,
     statement_timeout: 10_000,
   });
   pool.on('error', (error) => console.error('Idle PostgreSQL connection failed:', error.message));

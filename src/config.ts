@@ -1,11 +1,32 @@
+import { config, populate } from 'dotenv';
 import { z } from 'zod';
 
-export function databaseUrl(env = process.env): string {
-  const url = env.DATABASE_URL;
-  if (!url || !/^postgres(ql)?:\/\//.test(url) || !URL.canParse(url)) {
-    throw new Error('DATABASE_URL must be a PostgreSQL connection URL');
+export function loadEnv(env = process.env, paths = ['.env.local', '.env']) {
+  for (const path of paths) {
+    const { parsed, error } = config({ path, processEnv: {}, quiet: true });
+    if (error && error.code !== 'ENOENT') throw error;
+    if (!parsed) continue;
+    // 临时切换数据库时，不能从低优先级文件带入另一个库的迁移地址。
+    if (env.DATABASE_URL !== undefined) delete parsed.DATABASE_URL_UNPOOLED;
+    populate(env, parsed);
+  }
+}
+
+export function databaseUrl(
+  env = process.env,
+  purpose: 'runtime' | 'migration' = 'runtime',
+): string {
+  const key =
+    purpose === 'migration' && env.DATABASE_URL_UNPOOLED ? 'DATABASE_URL_UNPOOLED' : 'DATABASE_URL';
+  const url = env[key];
+  if (!url || !/^postgres(ql)?:\/\//.test(url) || !URL.parse(url)?.hostname) {
+    throw new Error(`${key} must be a PostgreSQL connection URL`);
   }
   return url;
+}
+
+export function isNeonUrl(url: string) {
+  return new URL(url).hostname.toLowerCase().endsWith('.neon.tech');
 }
 
 const origin = z

@@ -1,6 +1,6 @@
 # Tumu Hub Gateway
 
-基于 Hono 5、Node.js 24 和 PostgreSQL 的前端网关。应用配置、域名映射和发布历史都保存在 PostgreSQL 中，无需 Nacos。每次匹配应用时直接查库，配置提交后各实例在下一次请求中即可读到新值。
+基于 Hono 5、Node.js 24、Drizzle ORM 和 PostgreSQL 的前端网关。支持 Neon HTTP 和普通 PostgreSQL。应用配置、域名映射和发布历史都保存在 PostgreSQL 中，无需 Nacos。每次匹配应用时直接查库，配置提交后各实例在下一次请求中即可读到新值。
 
 ## 本地启动
 
@@ -21,6 +21,17 @@ pnpm dev
 ```
 
 `curl http://127.0.0.1:3000/health` 应返回 `{"status":"healthy","initialized":true,"configCount":0}`。空库完成迁移后即可接入应用；数据库不可用或尚未建表时返回 `503`。
+
+### 使用 Neon
+
+使用 Neon 时可以跳过本地 PostgreSQL 容器。在 Neon 控制台选择同一分支和数据库，将以下两个连接串一起写入 `.env.local` 或部署环境的密钥配置：
+
+- `DATABASE_URL`：启用连接池的地址，主机名含 `-pooler`。网关对 `*.neon.tech` 使用 `@neondatabase/serverless` 和 Drizzle 的 `neon-http` 驱动，其他主机使用 Drizzle 的 `node-postgres` 驱动。
+- `DATABASE_URL_UNPOOLED`：关闭连接池后的直连地址。运行 `pnpm db:migrate` 时通过 `pg` 直连，以便在同一事务内加锁、执行 SQL 并记录迁移。未设置时使用 `DATABASE_URL`。
+
+执行 `pnpm db:migrate`，再运行 `pnpm dev`。环境变量优先级为进程环境、`.env.local`、`.env`。在高优先级位置设置 `DATABASE_URL` 后，低优先级文件中的 `DATABASE_URL_UNPOOLED` 不会生效。仅迁移进程需要直连地址；不要把数据库凭据放入前端配置、源码或镜像。
+
+应用和路由一起写入，域名冲突会回滚整次修改。Neon HTTP 使用批量事务；普通 PostgreSQL 使用连接池事务。切换版本和插入发布记录在一条 SQL 中完成。
 
 ### 注册应用并发布版本
 
@@ -44,15 +55,16 @@ curl "$BASE/app-api/info" -H 'Host: hub.test' -H 'Base-Url: /docs/intro'
 
 ## 配置
 
-| 变量                  | 作用                                                                     |
-| --------------------- | ------------------------------------------------------------------------ |
-| `DATABASE_URL`        | 必填。PostgreSQL 连接串，开发示例连接 `127.0.0.1:5433`。                 |
-| `PORT`                | 网关监听端口，默认 `3000`。                                              |
-| `ADMIN_TOKEN`         | 管理接口的 Bearer 令牌，24–256 字符。留空时 `/gw-api` 返回 `503`。       |
-| `API_ORIGIN`          | 业务 API 源站，如 `https://api.example.com`。留空时 API 转发返回 `503`。 |
-| `ASSET_ORIGINS`       | 允许托管的静态源站，多个用英文逗号分隔。留空时禁止配置和访问静态源站。   |
-| `UPSTREAM_TIMEOUT_MS` | 上游请求超时，默认 `15000` 毫秒。                                        |
-| `TEST_DATABASE_URL`   | 集成测试专用连接串，需有创建 schema 的权限。                             |
+| 变量                    | 作用                                                                     |
+| ----------------------- | ------------------------------------------------------------------------ |
+| `DATABASE_URL`          | 运行时必填。Neon 使用连接池地址，本地示例连接 `127.0.0.1:5433`。         |
+| `DATABASE_URL_UNPOOLED` | 迁移专用的直连地址。普通 PostgreSQL 可留空。                             |
+| `PORT`                  | 网关监听端口，默认 `3000`。                                              |
+| `ADMIN_TOKEN`           | 管理接口的 Bearer 令牌，24–256 字符。留空时 `/gw-api` 返回 `503`。       |
+| `API_ORIGIN`            | 业务 API 源站，如 `https://api.example.com`。留空时 API 转发返回 `503`。 |
+| `ASSET_ORIGINS`         | 允许托管的静态源站，多个用英文逗号分隔。留空时禁止配置和访问静态源站。   |
+| `UPSTREAM_TIMEOUT_MS`   | 上游请求超时，默认 `15000` 毫秒。                                        |
+| `TEST_DATABASE_URL`     | 独立测试库的直连地址，需有创建 schema 的权限。                           |
 
 源站使用 `http(s)://主机[:端口]` 格式，修改环境变量后重启进程。Compose 将数据库绑定在本机回环地址，若设置 `POSTGRES_PORT`，需同步修改两个连接串。线上请使用独立的数据库凭据和管理令牌。
 
@@ -101,11 +113,12 @@ curl -X PATCH "$BASE/gw-api/apps/docs" -H "Authorization: Bearer $TOKEN" \
 
 ```text
 src/
-  server.ts          读取环境变量、创建连接池、启动和关闭 HTTP 服务
+  server.ts          启动和关闭 HTTP 服务、释放数据库资源
   app.ts             组装 Hono 中间件和路由，可注入不同的应用仓储
   config.ts          环境变量校验
   errors.ts          可向调用方展示的业务错误
-  db/                PostgreSQL 连接池、事务和迁移执行器
+  db.ts              加载运行环境，导出 Drizzle 数据库实例
+  db/                驱动选择、表映射、连接池、事务和迁移执行器
   http/              JSON 校验、统一错误响应和上游请求转发
   modules/
     apps/            应用配置、域名匹配、版本发布与历史
@@ -131,9 +144,9 @@ pnpm build
 pnpm start
 ```
 
-GitHub Actions 在提交到 `main` 和打开或更新拉取请求时执行 `pnpm check`、PostgreSQL 19 集成测试和构建。`pnpm test:db` 只读取 `TEST_DATABASE_URL`，请使用独立测试库。
+GitHub Actions 在提交到 `main` 和打开或更新拉取请求时执行 `pnpm check`、PostgreSQL 19 集成测试和构建。Neon HTTP 的请求和错误处理通过模拟网络测试，不需要 CI 密钥。`pnpm test:db` 只使用 `TEST_DATABASE_URL`，请使用独立测试库。填入 Neon 直连地址时，建表和清理走 `pg`，业务查询走 Neon HTTP，查询显式限定到每个用例的临时 schema。
 
-迁移脚本按文件名顺序执行 `migrations/` 中未应用的 SQL，使用事务和数据库锁防止重复执行。增加表结构时新增编号文件，部署前单独执行迁移。
+迁移脚本按文件名顺序执行 `migrations/` 中未应用的 SQL，使用事务和数据库锁防止重复执行。修改表结构时新增编号文件并更新 `src/db/schema.ts`，部署前单独执行迁移。
 
 ```sh
 docker build -t tumu-hub-gateway .

@@ -1,6 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import type { Pool } from 'pg';
-import { databaseUrl } from '../config.ts';
+import { databaseUrl, loadEnv } from '../config.ts';
 import { createPool, transaction } from './pool.ts';
 
 const directory = new URL('../../migrations/', import.meta.url);
@@ -23,7 +23,8 @@ export async function migrate(pool: Pool): Promise<string[]> {
 }
 
 if (import.meta.main) {
-  const pool = createPool(databaseUrl());
+  loadEnv();
+  const pool = createPool(databaseUrl(process.env, 'migration'));
   try {
     const files = await migrate(pool);
     console.log(files.length ? `Applied: ${files.join(', ')}` : 'Database is up to date');
