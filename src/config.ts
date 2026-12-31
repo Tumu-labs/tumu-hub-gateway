@@ -8,7 +8,12 @@ export function loadEnv(env = process.env, paths = ['.env.local', '.env']) {
     if (error && error.code !== 'ENOENT') throw error;
     if (!parsed) continue;
     // 临时切换数据库时，不能从低优先级文件带入另一个库的迁移地址。
-    if (env.DATABASE_URL !== undefined) delete parsed.DATABASE_URL_UNPOOLED;
+    if (env.DATABASE_URL !== undefined || env.POSTGRES_URL !== undefined) {
+      delete parsed.DATABASE_URL;
+      delete parsed.DATABASE_URL_UNPOOLED;
+      delete parsed.POSTGRES_URL;
+      delete parsed.POSTGRES_URL_NON_POOLING;
+    }
     populate(env, parsed);
   }
 }
@@ -17,8 +22,13 @@ export function databaseUrl(
   env = process.env,
   purpose: 'runtime' | 'migration' = 'runtime',
 ): string {
-  const key =
-    purpose === 'migration' && env.DATABASE_URL_UNPOOLED ? 'DATABASE_URL_UNPOOLED' : 'DATABASE_URL';
+  // Vercel 的 Neon 集成有时只注入 POSTGRES_URL 作为连接池地址。
+  let key = env.DATABASE_URL || !env.POSTGRES_URL ? 'DATABASE_URL' : 'POSTGRES_URL';
+  if (purpose === 'migration') {
+    if (env.DATABASE_URL_UNPOOLED) key = 'DATABASE_URL_UNPOOLED';
+    else if (key === 'POSTGRES_URL' && env.POSTGRES_URL_NON_POOLING)
+      key = 'POSTGRES_URL_NON_POOLING';
+  }
   const url = env[key];
   if (!url || !/^postgres(ql)?:\/\//.test(url) || !URL.parse(url)?.hostname) {
     throw new Error(`${key} must be a PostgreSQL connection URL`);

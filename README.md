@@ -4,7 +4,7 @@
 
 ## 本地启动
 
-需要 Node.js ≥ 24.12 和 pnpm 12。自带的 Compose 文件仅启动本地开发用的 PostgreSQL 19，也可以直接使用已有的 PostgreSQL 数据库。
+需要 Node.js 24（≥ 24.12）和 pnpm 12。自带的 Compose 文件仅启动本地开发用的 PostgreSQL 19，也可以直接使用已有的 PostgreSQL 数据库。
 
 ```sh
 pnpm install --frozen-lockfile
@@ -34,6 +34,15 @@ pnpm dev
 应用、路由和导入的历史一起写入，域名冲突会回滚整次修改。Neon HTTP 使用批量事务；普通 PostgreSQL 使用连接池事务。切换版本和插入发布记录在一条 SQL 中完成。
 
 **升级已有网关**：先运行 `pnpm db:migrate` 应用 `002_hosting_and_releases.sql`，再启动新版服务。迁移保留已有历史和资源布局，原有 `env` 仍为私有。未完成迁移时 `/health` 返回 `503`。
+
+### 部署到 Vercel
+
+1. 在项目根目录使用 Hono 预设，保持构建命令为默认值。`vercel.json` 指定 `dist`，Vercel 使用 `pnpm build` 生成的 `dist/app.js` 作为函数入口。独立部署仍由 `pnpm start` 启动。
+2. 连接 Neon。项目未设置 `DATABASE_URL` 时，网关读取集成提供的 `POSTGRES_URL`。迁移优先使用 `DATABASE_URL_UNPOOLED`；使用 `POSTGRES_URL` 时也支持 `POSTGRES_URL_NON_POOLING`。先对目标数据库单独执行迁移，构建和冷启动均不会修改表结构。
+3. 在 **Environment Variables** 中将 `ADMIN_TOKEN` 设为仅限 Production 的 Secret。预览环境应使用独立的数据库和令牌。按需配置 `ASSET_ORIGINS`、`API_ORIGIN` 等源站，修改环境变量后重新部署。
+4. 推送到已关联的生产分支，访问 `https://<部署域名>/health`。预期返回 `200` 且 `initialized` 为 `true`。尚未绑定应用的域名访问 `/` 会返回 `404`。用管理接口注册应用时，`domain` 填写实际访问域名和挂载路径。
+
+Vercel 的 [WebSocket](https://vercel.com/docs/functions/websockets) 需要启用 Fluid compute。WebSocket、SSE 和其他流式请求都受[函数最长执行时间与请求体限制](https://vercel.com/docs/functions/limitations)约束，客户端需支持断线重连。
 
 ### 注册应用并发布版本
 
@@ -71,7 +80,7 @@ curl "$BASE/gw-api/apps/rollback/docs" -H "Authorization: Bearer $TOKEN" \
 
 | 变量                    | 作用                                                                       |
 | ----------------------- | -------------------------------------------------------------------------- |
-| `DATABASE_URL`          | 运行时必填。Neon 使用连接池地址，本地示例连接 `127.0.0.1:5433`。           |
+| `DATABASE_URL`          | 运行时数据库地址，未设置时使用 `POSTGRES_URL`。Neon 使用连接池地址。       |
 | `DATABASE_URL_UNPOOLED` | 迁移专用的直连地址。普通 PostgreSQL 可留空。                               |
 | `PORT`                  | 网关监听端口，默认 `3000`。                                                |
 | `ADMIN_TOKEN`           | 管理接口的 Bearer 令牌，24–256 字符。留空时 `/gw-api` 返回 `503`。         |
@@ -142,8 +151,9 @@ curl -X PATCH "$BASE/gw-api/apps/docs" -H "Authorization: Bearer $TOKEN" \
 
 ```text
 src/
-  server.ts          启动和关闭 HTTP 服务、释放数据库资源
-  app.ts             组装 Hono 中间件和路由，可注入不同的应用仓储
+  server.ts          本地与容器启动、关闭 HTTP 服务和释放数据库资源
+  app.ts             组装 Hono 和 Socket.IO，导出不主动监听端口的 HTTP Server
+  routes.ts          注册中间件和路由，可注入不同的应用仓储
   config.ts          环境变量校验
   errors.ts          可向调用方展示的业务错误
   db.ts              加载运行环境，导出 Drizzle 数据库实例
@@ -162,7 +172,7 @@ test/
   helpers/           隔离测试环境、模拟仓储和临时 HTTP 服务
 ```
 
-`apps` 模块中，`routes.ts` 解析 HTTP 请求，`schema.ts` 定义输入规则，`service.ts` 处理业务逻辑。`model.ts` 定义数据类型和仓储接口，`repository.ts` 实现 PostgreSQL 查询。新增接口时可直接用模拟仓储测试路由；涉及 SQL 的改动还需添加集成测试。页面托管使用通配路由，在 `app.ts` 中最后注册。
+`apps` 模块中，`routes.ts` 解析 HTTP 请求，`schema.ts` 定义输入规则，`service.ts` 处理业务逻辑。`model.ts` 定义数据类型和仓储接口，`repository.ts` 实现 PostgreSQL 查询。新增接口时可直接用模拟仓储测试路由；涉及 SQL 的改动还需添加集成测试。页面托管使用通配路由，在 `src/routes.ts` 中最后注册。
 
 ## 测试和构建
 

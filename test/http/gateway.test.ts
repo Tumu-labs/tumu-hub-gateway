@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getRequestListener } from '@hono/node-server';
-import { createApp } from '../../src/app.ts';
 import { loadConfig } from '../../src/config.ts';
-import { listen, token } from '../helpers/http.ts';
+import { createApp, listen, token } from '../helpers/http.ts';
 import { stubRepository } from '../helpers/repository.ts';
 
 function gateway(env: NodeJS.ProcessEnv = {}) {

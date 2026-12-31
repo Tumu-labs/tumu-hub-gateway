@@ -26,6 +26,10 @@ test('overriding DATABASE_URL never inherits an unrelated migration target', asy
   const external = { DATABASE_URL: 'postgres://external/test' };
   loadEnv(external, paths);
   assert.equal(databaseUrl(external, 'migration'), 'postgres://external/test');
+  const vercel = { POSTGRES_URL: 'postgres://vercel/test' };
+  loadEnv(vercel, paths);
+  assert.equal(databaseUrl(vercel), vercel.POSTGRES_URL);
+  assert.equal(databaseUrl(vercel, 'migration'), vercel.POSTGRES_URL);
 });
 
 test('Neon uses the pooled URL at runtime and the direct URL for migrations', () => {
@@ -36,6 +40,17 @@ test('Neon uses the pooled URL at runtime and the direct URL for migrations', ()
   assert.equal(databaseUrl(env, 'migration'), direct);
   assert.equal(databaseUrl({ DATABASE_URL: pooled }, 'migration'), pooled);
   assert.equal(databaseUrl({ DATABASE_URL_UNPOOLED: direct }, 'migration'), direct);
+  const vercel = { POSTGRES_URL: pooled, POSTGRES_URL_NON_POOLING: direct };
+  assert.equal(databaseUrl(vercel), pooled);
+  assert.equal(databaseUrl(vercel, 'migration'), direct);
+  assert.equal(
+    databaseUrl({ POSTGRES_URL: pooled, DATABASE_URL_UNPOOLED: direct }, 'migration'),
+    direct,
+  );
+  const overridden = { ...vercel, DATABASE_URL: 'postgres://other/db' };
+  assert.equal(databaseUrl(overridden), overridden.DATABASE_URL);
+  assert.equal(databaseUrl(overridden, 'migration'), overridden.DATABASE_URL);
+  assert.throws(() => databaseUrl({ POSTGRES_URL: 'bad' }), /POSTGRES_URL/);
   assert.throws(() => databaseUrl({ DATABASE_URL_UNPOOLED: direct }), /DATABASE_URL/);
   assert.throws(
     () => databaseUrl({ ...env, DATABASE_URL_UNPOOLED: 'invalid' }, 'migration'),

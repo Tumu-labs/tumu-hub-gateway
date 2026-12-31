@@ -4,10 +4,9 @@ import { once } from 'node:events';
 import { request } from 'node:http';
 import test from 'node:test';
 import { getRequestListener } from '@hono/node-server';
-import { createApp } from '../../src/app.ts';
 import { loadConfig } from '../../src/config.ts';
 import { attachSocketProxy } from '../../src/modules/api-proxy/socket.ts';
-import { listen } from '../helpers/http.ts';
+import { createApp, listen } from '../helpers/http.ts';
 import { stubRepository } from '../helpers/repository.ts';
 
 test('internal routes and configured SSO upstream preserve method, data, paths and repeated query keys', async (t) => {

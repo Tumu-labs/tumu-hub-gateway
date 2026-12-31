@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getRequestListener } from '@hono/node-server';
-import { createApp } from '../../src/app.ts';
 import { loadConfig } from '../../src/config.ts';
 import type { MatchedApp } from '../../src/modules/apps/model.ts';
-import { listen } from '../helpers/http.ts';
+import { createApp, listen } from '../helpers/http.ts';
 import { stubRepository } from '../helpers/repository.ts';
 
 const defaultSite: MatchedApp = {

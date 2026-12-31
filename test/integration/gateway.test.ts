@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { createApp } from '../../src/app.ts';
 import { loadConfig } from '../../src/config.ts';
 import { migrate } from '../../src/db/migrate.ts';
 import { createAppRepository } from '../../src/modules/apps/repository.ts';
 import { database } from '../helpers/database.ts';
-import { listen, token } from '../helpers/http.ts';
+import { createApp, listen, token } from '../helpers/http.ts';
 
 function client(
   { db, schema }: Awaited<ReturnType<typeof database>>,

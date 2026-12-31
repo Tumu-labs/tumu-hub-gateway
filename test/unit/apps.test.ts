@@ -71,6 +71,8 @@ test('asset and proxy allowlists are independent, and public env and version pol
     false,
   );
   assert.equal(update.safeParse({ publicEnvKeys: ['ADMIN_TOKEN'] }).success, false);
+  assert.equal(update.safeParse({ publicEnvKeys: ['POSTGRES_URL'] }).success, false);
+  assert.equal(update.safeParse({ publicEnvKeys: ['POSTGRES_URL_NON_POOLING'] }).success, false);
   assert.equal(update.safeParse({ publicEnv: { ERROR_WEB_HOOK: 'private' } }).success, false);
   assert.equal(update.safeParse(JSON.parse('{"env":{"__proto__":{"bad":true}}}')).success, false);
   let nested: unknown = 'too deep';

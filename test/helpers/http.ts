@@ -1,8 +1,16 @@
 import { once } from 'node:events';
 import { createServer, type RequestListener, type Server } from 'node:http';
 import type { TestContext } from 'node:test';
+import { Hono } from 'hono';
+import type { Config } from '../../src/config.ts';
+import type { AppRepository } from '../../src/modules/apps/model.ts';
+import { registerRoutes } from '../../src/routes.ts';
 
 export const token = 'local-gateway-test-only-token';
+
+export function createApp(repository: AppRepository, config: Config) {
+  return registerRoutes(new Hono({ strict: false }), repository, config);
+}
 
 export async function listen(
   t: TestContext,

@@ -68,7 +68,7 @@ const publicKey = text
   .max(128)
   .refine(
     (key) =>
-      !/^(?:__proto__|ERROR_WEB_HOOK|DATABASE_URL(?:_UNPOOLED)?|ADMIN_TOKEN|LANE_API_TOKEN)$/i.test(
+      !/^(?:__proto__|ERROR_WEB_HOOK|DATABASE_URL(?:_UNPOOLED)?|POSTGRES_(?:.*URL.*|PASSWORD)|PGPASSWORD|ADMIN_TOKEN|LANE_API_TOKEN)$/i.test(
         key,
       ),
     'Reserved environment key',
