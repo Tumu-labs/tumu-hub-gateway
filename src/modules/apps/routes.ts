@@ -5,12 +5,13 @@ import { HTTPException } from 'hono/http-exception';
 import type { Config } from '../../config.ts';
 import { readJson } from '../../http/json.ts';
 import { success } from '../../http/responses.ts';
-import { appId, appSchemas, publication, route } from './schema.ts';
+import { publication, rollback } from './releases.ts';
+import { appId, appSchemas, route } from './schema.ts';
 import type { AppService } from './service.ts';
 
 export function managementRoutes(
   apps: AppService,
-  config: Pick<Config, 'adminToken' | 'assetOrigins'>,
+  config: Pick<Config, 'adminToken' | 'assetOrigins' | 'proxyOrigins' | 'apAppId'>,
 ) {
   const api = new Hono();
   if (!config.adminToken) {
@@ -19,7 +20,7 @@ export function managementRoutes(
     });
   }
 
-  const schemas = appSchemas(config.assetOrigins);
+  const schemas = appSchemas(config.assetOrigins, config.proxyOrigins);
   api.use(
     async (c, next) => {
       c.header('Cache-Control', 'no-store');
@@ -47,7 +48,10 @@ export function managementRoutes(
   });
   api.patch('/apps/:appId', async (c) => {
     const id = appId.parse(c.req.param('appId'));
-    await apps.update(id, await readJson(c, schemas.update));
+    // 旧管理端单独 PATCH version 时也执行历史校验，不允许绕过发布流程。
+    const change = await readJson(c, schemas.update.or(rollback));
+    if ('version' in change) await apps.rollback(id, change.version);
+    else await apps.update(id, change);
     return c.json(success('success'));
   });
   api.delete('/apps/:appId', async (c) => {
@@ -62,6 +66,24 @@ export function managementRoutes(
   api.get('/apps/publishList/:appId', async (c) => {
     const id = appId.parse(c.req.param('appId'));
     return c.json(success(await apps.history(id)));
+  });
+
+  // 旧 AP 地址可使用部署配置指定目标，保留统一的管理鉴权。
+  const target = (id?: string) => {
+    if (!id && !config.apAppId) {
+      throw new HTTPException(400, { message: 'Specify appId or configure AP_APP_ID' });
+    }
+    return appId.parse(id ?? config.apAppId);
+  };
+  api.on('GET', ['/apps/version/:appId', '/ap/version'], async (c) => {
+    const id = target(c.req.param('appId') ?? c.req.query('appId'));
+    return c.json(success(await apps.versions(id)));
+  });
+  api.on('POST', ['/apps/rollback/:appId', '/ap/rollback'], async (c) => {
+    const id = target(c.req.param('appId') ?? c.req.query('appId'));
+    const { version } = await readJson(c, rollback);
+    await apps.rollback(id, version);
+    return c.json(success({ success: true, message: `已回滚到版本 ${version}`, version }));
   });
   api.all('*', (c) => c.notFound());
   return api;

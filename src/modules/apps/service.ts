@@ -1,6 +1,7 @@
 import { DomainError } from '../../errors.ts';
 import type { AppRepository } from './model.ts';
-import type { CreateApp, Publication, Route, UpdateApp } from './schema.ts';
+import { currentFirst, type Publication } from './releases.ts';
+import type { CreateApp, Route, UpdateApp } from './schema.ts';
 
 function requireApp<T>(value: T | undefined): T {
   if (value === undefined || value === false) {
@@ -14,6 +15,7 @@ export function createAppService(repository: AppRepository) {
     count: () => repository.count(),
     list: () => repository.list(),
     resolve: (host: string, path: string) => repository.resolve(host, path),
+    alertTarget: (host: string, path: string) => repository.alertTarget(host, path),
 
     async byId() {
       const apps = await repository.list();
@@ -56,6 +58,18 @@ export function createAppService(repository: AppRepository) {
 
     async history(id: string) {
       return requireApp(await repository.history(id));
+    },
+
+    async versions(id: string) {
+      const app = requireApp(await repository.find(id));
+      return currentFirst(app.publishList, app.version);
+    },
+
+    async rollback(id: string, version: string) {
+      const result = await repository.rollback(id, version);
+      if (result === 'missing') throw new DomainError('missing', 'App not found');
+      if (result === 'invalid')
+        throw new DomainError('invalid', 'Version is not in the release history');
     },
   };
 }

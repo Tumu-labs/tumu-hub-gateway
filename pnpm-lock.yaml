@@ -172,6 +172,9 @@ importers:
       '@neondatabase/serverless':
         specifier: 1.2.2
         version: 1.2.2
+      acorn:
+        specifier: 8.19.2
+        version: 8.19.2
       dotenv:
         specifier: 18.0.10
         version: 18.0.10
@@ -181,6 +184,18 @@ importers:
       hono:
         specifier: 5.0.7
         version: 5.0.7
+      httpxy:
+        specifier: 0.5.6
+        version: 0.5.6
+      lru-cache:
+        specifier: 11.6.8
+        version: 11.6.8
+      mime:
+        specifier: 4.1.2
+        version: 4.1.2
+      parse5:
+        specifier: 8.1.1
+        version: 8.1.1
       pg:
         specifier: 8.23.1
         version: 8.23.1
@@ -470,6 +485,11 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  acorn@8.19.2:
+    resolution: {integrity: sha512-UlXz1bm+5jr58+6wbIbp2doUeFW8j+aQzLQjdP5o3jymYJ4GzQcYgqEKrMXG+4GSaQ3UB6pF6TmtxQwLmLq6gA==}
+    engines: {node: '>=0.4.0'}
+    hasBin: true
+
   dotenv@18.0.10:
     resolution: {integrity: sha512-89FAA1xchzK2mxVWdr5F/0rldwiueXs6zJM86rO66EzekR1iBdiXRthyG+m5GvkJaFH3C2LESzamTkgndmLT2A==}
     engines: {node: '>=12'}
@@ -570,9 +590,25 @@ packages:
       sqlite3:
         optional: true
 
+  entities@9.0.0:
+    resolution: {integrity: sha512-oJFNDJg3kTPwAD1cNn2+WmUq4wFoo09npc3Ydf1D7ED4smRiWrsKnaLxykrTWgyGEcusc87P5dxlAleol9kpkg==}
+    engines: {node: '>=20.19.0'}
+
   hono@5.0.7:
     resolution: {integrity: sha512-YZ0M/t5liB3gN9ik2qzVucEixBVRT/Yv3RL4WrQH+LHD1Bkxk3GKaHJ+eAj+4LtLq+2rA1Ce2tsaO2pNW3e5nQ==}
     engines: {node: '>=22.12.0'}
+
+  httpxy@0.5.6:
+    resolution: {integrity: sha512-iqc3nOxvNb5FxbhJozt8wNmHgjlmk4zzba512jMEXVwHCEBCbGAj49eGfy5PI8ts3/LFSFq8siiSNqwfY1AlfQ==}
+
+  lru-cache@11.6.8:
+    resolution: {integrity: sha512-i5hM0ZXY5JtjWdztpdosleuUR+K6aeGoSVFH/Z7lDjIqUnnBtE/2HtDUvlunLvWM1o/iGRUmjzV6mN1iDgtCyA==}
+    engines: {node: 20 || >=22}
+
+  mime@4.1.2:
+    resolution: {integrity: sha512-ikRzZ2RwbUVDyL9SsU0f2Phcmav4yq5r8faH5ZZKHtOZrMBLnrQOrj0uvqZ5R1uQnj+RO7Wcklw/lAf81mP9LQ==}
+    engines: {node: '>=16'}
+    hasBin: true
 
   oxlint@1.100.0:
     resolution: {integrity: sha512-H4qvhfPkVKiO5sA2WH3eE9u2fqd+222aNgyY4lAH7RxtantE5LC1XR47lS6nvD53OTFADyifrVwMB2/+GIiymA==}
@@ -586,6 +622,9 @@ packages:
         optional: true
       vite-plus:
         optional: true
+
+  parse5@8.1.1:
+    resolution: {integrity: sha512-EcR/6WDcU7b2N3vQSxKALCk9lXGtUMQxXio008OEMBE0kavu/7JLfBEeFPzi43nMqVDSbEn3QCK+BMCc9zO//w==}
 
   pg-cloudflare@1.4.1:
     resolution: {integrity: sha512-6PQbsFWZcp9EmJEwy5cGQ2La+AMWpP46lgbb8X+U/XsHIUweYDNCpeuKck5RxL2MdVFi7krbbEi5nX4Zh7JhrQ==}
@@ -799,6 +838,8 @@ snapshots:
   '@typescript/typescript-win32-x64@7.1.2':
     optional: true
 
+  acorn@8.19.2: {}
+
   dotenv@18.0.10: {}
 
   drizzle-orm@0.45.4(@neondatabase/serverless@1.2.2)(@types/pg@8.23.1)(pg@8.23.1):
@@ -807,7 +848,15 @@ snapshots:
       '@types/pg': 8.23.1
       pg: 8.23.1
 
+  entities@9.0.0: {}
+
   hono@5.0.7: {}
+
+  httpxy@0.5.6: {}
+
+  lru-cache@11.6.8: {}
+
+  mime@4.1.2: {}
 
   oxlint@1.100.0:
     optionalDependencies:
@@ -830,6 +879,10 @@ snapshots:
       '@oxlint/binding-win32-arm64-msvc': 1.100.0
       '@oxlint/binding-win32-ia32-msvc': 1.100.0
       '@oxlint/binding-win32-x64-msvc': 1.100.0
+
+  parse5@8.1.1:
+    dependencies:
+      entities: 9.0.0
 
   pg-cloudflare@1.4.1:
     optional: true

@@ -51,3 +51,18 @@ test('Neon maps unique violations to conflicts and never retries an uncertain co
   await assert.rejects(create, /network connection lost/);
   assert.equal(fetch.mock.callCount(), 2);
 });
+
+test('Neon uses repeatable read for rollback and reports repeated serialization conflicts', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    assert.equal(new Headers(init.headers).get('Neon-Batch-Isolation-Level'), 'RepeatableRead');
+    const { queries } = JSON.parse(String(init.body));
+    assert.equal(queries.length, 1);
+    assert.match(queries[0].query, /FROM "gateway_test"\."app_releases"/);
+    return Response.json({ code: '40001', message: 'serialization failure' }, { status: 400 });
+  });
+  const db = createDatabase(url);
+  t.after(() => closeDatabase(db));
+  const repo = createAppRepository(db, 'gateway_test');
+  await assert.rejects(repo.rollback('site', 'v2'), { kind: 'conflict' });
+  assert.equal(fetch.mock.callCount(), 3);
+});

@@ -1,6 +1,6 @@
 # Tumu Hub Gateway
 
-基于 Hono 5、Node.js 24、Drizzle ORM 和 PostgreSQL 的前端网关。支持 Neon HTTP 和普通 PostgreSQL。应用配置、域名映射和发布历史都保存在 PostgreSQL 中，无需 Nacos。每次匹配应用时直接查库，配置提交后各实例在下一次请求中即可读到新值。
+基于 Hono 5、Node.js 24、Drizzle ORM 和 PostgreSQL 的前端网关。提供 SPA / SSG 托管、运行时配置注入、API 与 Socket.IO 代理、灰度选版、发布历史和回滚。应用配置、域名映射和发布历史保存在 PostgreSQL 中，支持 Neon HTTP，无需 Nacos。每次匹配应用时直接查库，配置提交后各实例在下一次请求中即可读到新值。
 
 ## 本地启动
 
@@ -31,7 +31,9 @@ pnpm dev
 
 执行 `pnpm db:migrate`，再运行 `pnpm dev`。环境变量优先级为进程环境、`.env.local`、`.env`。在高优先级位置设置 `DATABASE_URL` 后，低优先级文件中的 `DATABASE_URL_UNPOOLED` 不会生效。仅迁移进程需要直连地址；不要把数据库凭据放入前端配置、源码或镜像。
 
-应用和路由一起写入，域名冲突会回滚整次修改。Neon HTTP 使用批量事务；普通 PostgreSQL 使用连接池事务。切换版本和插入发布记录在一条 SQL 中完成。
+应用、路由和导入的历史一起写入，域名冲突会回滚整次修改。Neon HTTP 使用批量事务；普通 PostgreSQL 使用连接池事务。切换版本和插入发布记录在一条 SQL 中完成。
+
+**升级已有网关**：先运行 `pnpm db:migrate` 应用 `002_hosting_and_releases.sql`，再启动新版服务。迁移保留已有历史和资源布局，原有 `env` 仍为私有。未完成迁移时 `/health` 返回 `503`。
 
 ### 注册应用并发布版本
 
@@ -51,22 +53,36 @@ curl "$BASE/app-api/info" -H 'Host: hub.test' -H 'Base-Url: /docs/intro'
 # {"name":"文档站","id":"docs","version":"1.0.0"}
 ```
 
-发布接口只切换版本并记录历史。前端构建产物需提前上传至静态源站。上面的例子只注册路由和版本，配置 `url` 后才会提供页面。
+前端构建产物需提前上传至静态源站。上面的例子只注册路由和版本，配置 `url` 后才会提供页面。以下操作演示追加记录、切换版本和回滚：
+
+```sh
+curl "$BASE/gw-api/apps/publish/docs" -H "Authorization: Bearer $TOKEN" \
+  --json '{"publisher":"ci","commit":"def456","commitMsg":"仅记录构建"}'
+
+curl "$BASE/gw-api/apps/publish/docs" -H "Authorization: Bearer $TOKEN" \
+  --json '{"version":"1.1.0","publisher":"ci","commit":"def456"}'
+
+curl "$BASE/gw-api/apps/publishList/docs" -H "Authorization: Bearer $TOKEN"
+curl "$BASE/gw-api/apps/rollback/docs" -H "Authorization: Bearer $TOKEN" \
+  --json '{"version":"1.0.0"}'
+```
 
 ## 配置
 
-| 变量                    | 作用                                                                     |
-| ----------------------- | ------------------------------------------------------------------------ |
-| `DATABASE_URL`          | 运行时必填。Neon 使用连接池地址，本地示例连接 `127.0.0.1:5433`。         |
-| `DATABASE_URL_UNPOOLED` | 迁移专用的直连地址。普通 PostgreSQL 可留空。                             |
-| `PORT`                  | 网关监听端口，默认 `3000`。                                              |
-| `ADMIN_TOKEN`           | 管理接口的 Bearer 令牌，24–256 字符。留空时 `/gw-api` 返回 `503`。       |
-| `API_ORIGIN`            | 业务 API 源站，如 `https://api.example.com`。留空时 API 转发返回 `503`。 |
-| `ASSET_ORIGINS`         | 允许托管的静态源站，多个用英文逗号分隔。留空时禁止配置和访问静态源站。   |
-| `UPSTREAM_TIMEOUT_MS`   | 上游请求超时，默认 `15000` 毫秒。                                        |
-| `TEST_DATABASE_URL`     | 独立测试库的直连地址，需有创建 schema 的权限。                           |
+| 变量                    | 作用                                                                       |
+| ----------------------- | -------------------------------------------------------------------------- |
+| `DATABASE_URL`          | 运行时必填。Neon 使用连接池地址，本地示例连接 `127.0.0.1:5433`。           |
+| `DATABASE_URL_UNPOOLED` | 迁移专用的直连地址。普通 PostgreSQL 可留空。                               |
+| `PORT`                  | 网关监听端口，默认 `3000`。                                                |
+| `ADMIN_TOKEN`           | 管理接口的 Bearer 令牌，24–256 字符。留空时 `/gw-api` 返回 `503`。         |
+| `API_ORIGIN`            | 业务 API 源站，如 `https://api.example.com`。留空时 API 转发返回 `503`。   |
+| `ASSET_ORIGINS`         | 允许托管的静态源站，多个用英文逗号分隔。留空时禁止配置和访问静态源站。     |
+| `PROXY_ORIGINS`         | 应用级 `proxy.target` 允许的业务源站。会收到用户凭据，与静态源站分开授权。 |
+| `AP_APP_ID`             | 旧 AP 版本查询、回滚接口的默认应用，也可用 `?appId=docs` 指定。            |
+| `UPSTREAM_TIMEOUT_MS`   | 默认 `15000` 毫秒。业务代理限制等待响应头的时间，静态回源限制整个请求。    |
+| `TEST_DATABASE_URL`     | 独立测试库的直连地址，需有创建 schema 的权限。                             |
 
-源站使用 `http(s)://主机[:端口]` 格式，修改环境变量后重启进程。Compose 将数据库绑定在本机回环地址，若设置 `POSTGRES_PORT`，需同步修改两个连接串。线上请使用独立的数据库凭据和管理令牌。
+源站使用 `http(s)://主机[:端口]` 格式，修改环境变量后重启进程。完整配置见 [.env.example](.env.example) 和[托管、灰度与代理接入说明](docs/hosting.md)。Compose 将数据库绑定在本机回环地址，若设置 `POSTGRES_PORT`，需同步修改两个连接串。线上请使用独立的数据库凭据和管理令牌。
 
 ### 托管前端
 
@@ -85,28 +101,41 @@ curl -X PATCH "$BASE/gw-api/apps/docs" -H "Authorization: Bearer $TOKEN" \
 | `/docs/intro`        | `ssg`         | `/site/1.0.0/intro/index.html` |
 | `/docs/img/logo.png` | 两者          | `/site/1.0.0/img/logo.png`     |
 
-只对静态资源源站发起 GET/HEAD 请求。网关会移除挂载前缀，隔离 Cookie、授权头和查询参数，并拒绝源站重定向。应用未匹配返回 `404`，缺少 `url`、版本或源站授权时返回 `503`。
+默认移除挂载前缀。旧站点可设置 `preservePrefix: true`，此时 SSG 的 `/docs/intro` 回源到 `/site/1.0.0/docs/intro/index.html`，SPA 入口仍为 `/site/1.0.0/index.html`。创建时提供 `appType` 或 `createType` 会默认保留前缀，可手动覆盖。
+
+静态回源仅使用 GET/HEAD，隔离 Cookie、授权头和查询参数，拒绝源站重定向。应用未匹配返回 `404`，缺少 `url`、版本或源站授权时返回 `503`。HTML 中的 `window.YD` 可注入版本、公开配置、国际化和微应用；[示例与缓存规则](docs/hosting.md#页面初始化)。
 
 ### 路由
 
 `/gw-api` 下的所有接口都需要 `Authorization: Bearer <ADMIN_TOKEN>`。写请求使用 `application/json`，请求体上限 64 KiB。管理接口响应格式为 `{code, success, data, message}`；应用 ID 或域名路径冲突返回 `409`，整次修改回滚。
 
-| 方法   | 路径                                        | 说明                                                                          |
-| ------ | ------------------------------------------- | ----------------------------------------------------------------------------- |
-| GET    | `/gw-api/apps`                              | 应用数组                                                                      |
-| GET    | `/gw-api/apps/list`、`/gw-api/platform`     | 分别以应用 ID、域名及路径为键的配置                                           |
-| GET    | `/gw-api/apps/:appId`、`/gw-api/app/:appId` | 查询单个应用                                                                  |
-| GET    | `/gw-api/apps/domain/:domain`               | 按域名匹配，含路径时将 `/` 编码为 `%2F`                                       |
-| POST   | `/gw-api/apps/:appId`                       | 必填 `name`、`domain`；可选 `url`、`type`、`env`、初始 `version`              |
-| PATCH  | `/gw-api/apps/:appId`                       | 更新 `name`、`domain`、`url`、`type`、`env`。传 `url: null` 停止托管。        |
-| DELETE | `/gw-api/apps/:appId`                       | 同时删除关联路由及发布历史                                                    |
-| POST   | `/gw-api/apps/publish/:appId`               | 必填 `version`；可选 `publisher`、`commit`、`commitMsg`。重发旧版本即可回滚。 |
-| GET    | `/gw-api/apps/publishList/:appId`           | 最近 50 条发布记录，最新在前                                                  |
+| 方法   | 路径                                                  | 说明                                                                                                          |
+| ------ | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| GET    | `/gw-api/apps`                                        | 应用数组                                                                                                      |
+| GET    | `/gw-api/apps/list`、`/gw-api/platform`               | 分别以应用 ID、域名及路径为键的配置                                                                           |
+| GET    | `/gw-api/apps/:appId`、`/gw-api/app/:appId`           | 查询单个应用                                                                                                  |
+| GET    | `/gw-api/apps/domain/:domain`                         | 按域名匹配，含路径时将 `/` 编码为 `%2F`                                                                       |
+| POST   | `/gw-api/apps/:appId`                                 | 必填 `name`、`domain`；可设置初始 `version`、`publishList` 和托管配置                                         |
+| PATCH  | `/gw-api/apps/:appId`                                 | 更新托管、代理或选版配置。`url: null` 停止静态托管，`proxy: null` 关闭应用代理。单独传 `version` 等同于回滚。 |
+| DELETE | `/gw-api/apps/:appId`                                 | 同时删除关联路由及发布历史                                                                                    |
+| POST   | `/gw-api/apps/publish/:appId`                         | 携带 `version` 时切换版本，省略时只记录历史。支持 `publisher`、`commit`、`commitMsg` 等字段。                 |
+| GET    | `/gw-api/apps/publishList/:appId`                     | 最近 50 条发布记录，最新在前                                                                                  |
+| GET    | `/gw-api/apps/version/:appId`、`/gw-api/ap/version`   | 将当前版本的最新一条记录置顶，其他记录保持原顺序                                                              |
+| POST   | `/gw-api/apps/rollback/:appId`、`/gw-api/ap/rollback` | 传 `{"version":"1.0.0"}`，校验最近 50 条历史后切换，不追加或重排历史                                          |
 
-`appId` 以字母或数字开头，允许 `.`、`_`、`-`，最长 100 字符，`list` 为保留字。创建后通过发布接口切换版本。`env` 是仅管理端可读的字符串键值对，更新时整体替换。业务接口与前端页面不返回该字段。
+`appId` 以字母或数字开头，允许 `.`、`_`、`-`，最长 100 字符，`list` 为保留字。`version` 接受非负整数或以字母、数字开头的版本字符串，统一存为字符串。私有 `env` 是 JSON 对象，更新时整体替换。仅 `publicEnv` 和 `publicEnvKeys` 选中的值进入页面。
+
+### 发布历史约定
+
+- 应用详情、列表和域名索引均包含 `publishList`。每条记录提供中国标准时间 `time`（`yyyy-MM-dd HH:mm:ss`）和带时区的 `publishedAt`。数据库保留更早记录，接口返回最近 50 条。
+- 省略 `version` 时至少提供发布人、提交信息、`id` 或 `order`。记录的 `version` 为 `null`，线上版本和页面缓存不变。支持 `id`、`order`、`runId`、`status`、`approval`、`step` 等流水线元数据，网关不会触发构建或审批。
+- 新建应用时可按最新在前的顺序导入最多 50 条 `publishList`。无时区的 `time` 按 UTC+8 解析；未给定应用版本时，取首条含版本的记录。单独设置初始版本不会生成历史。
+- 回滚目标必须在最近 50 条记录中。目标不存在返回 `400`，应用不存在返回 `404`，失败时线上版本不变。并发发布导致事务冲突时会重新校验，最多重试两次，持续冲突返回 `409`。回滚只切换默认版本，已配置的灰度和请求头选版仍然生效。
+
+### 公开路由
 
 - `GET /app-api/info`：根据 `Host` 和可选的 `Base-Url` / `baseurl` 请求头查找应用。未匹配返回 `{}`。
-- `/api`、`/api/*`、`/oauth/token`：透传到 `API_ORIGIN`，保留业务凭据、方法、路径、查询、请求体和响应状态。上游连接失败返回 `502`，等待响应超时返回 `504`。
+- `/api`、`/api/*`、`/oauth/token`：透传到 `API_ORIGIN`。`/ai-chatbot`、`/ai-infra-api`、`/socket.io` 和 SSO 中转页可独立配置。上游连接失败返回 `502`，等待响应头超时返回 `504`。
 - `GET /health`、管理接口、应用信息和业务 API 优先于页面托管。响应携带 `X-Trace-ID`。
 
 ## 项目结构
@@ -122,8 +151,8 @@ src/
   http/              JSON 校验、统一错误响应和上游请求转发
   modules/
     apps/            应用配置、域名匹配、版本发布与历史
-    hosting/         应用信息、SPA 和 SSG 静态资源托管
-    api-proxy/       业务 API 与 OAuth 代理
+    hosting/         应用信息、选版、SPA / SSG、HTML 改写与缓存、静态文件
+    api-proxy/       业务 API、OAuth、内部服务、Socket.IO 和可选告警
     health/          健康检查
 migrations/          按编号执行的 SQL 文件
 test/

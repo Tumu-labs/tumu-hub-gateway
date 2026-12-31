@@ -10,11 +10,13 @@ export function stubRepository(overrides: Partial<AppRepository> = {}): AppRepos
     find: unexpected,
     findByDomain: unexpected,
     resolve: unexpected,
+    alertTarget: unexpected,
     create: unexpected,
     update: unexpected,
     remove: unexpected,
     publish: unexpected,
     history: unexpected,
+    rollback: unexpected,
     ...overrides,
   };
 }

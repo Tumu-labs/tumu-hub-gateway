@@ -62,3 +62,40 @@ test('configuration rejects unusable database URLs, tokens, ports and upstream o
   assert.equal(config.adminToken, undefined);
   assert.equal(config.apiOrigin, undefined);
 });
+
+test('optional origins, version controls and cache configuration have safe defaults and validate overrides', () => {
+  const empty = loadConfig({});
+  assert.equal(empty.trustDomainHeader, false);
+  assert.equal(empty.trustRealIpHeader, false);
+  assert.equal(empty.allowVersionHeader, true);
+  assert.equal(empty.htmlCacheTtlMs, 60_000);
+  assert.deepEqual(empty.proxyOrigins, []);
+  assert.deepEqual(empty.corsOrigins, []);
+  assert.deepEqual(empty.alertOrigins, []);
+  assert.equal(empty.socketOrigin, undefined);
+  const config = loadConfig({
+    HTML_CACHE_TTL_MS: '0',
+    CND_DOMAIN: 'assets.test',
+    CORS_ORIGINS: 'https://site.test/, https://other.test',
+    SOCKET_IO_ORIGIN: 'https://socket.test',
+    CHATBOT_ORIGIN: 'http://chat.test',
+  });
+  assert.equal(config.htmlCacheTtlMs, 0);
+  assert.equal(config.cdnOrigin, 'https://assets.test');
+  assert.equal(config.socketOrigin, 'https://socket.test');
+  const disabled = loadConfig({ DISABLE_PROXY: 'true', CHATBOT_ORIGIN: 'http://chat.test' });
+  assert.equal(disabled.socketOrigin, undefined);
+  assert.equal(disabled.chatbotOrigin, 'http://chat.test');
+  assert.deepEqual(config.corsOrigins, ['https://site.test', 'https://other.test']);
+  for (const env of [
+    { HTML_CACHE_TTL_MS: '-1' },
+    { PROXY_ORIGINS: '*' },
+    { API_ALERT_ORIGINS: 'file:///local' },
+    { SOCKET_IO_ORIGIN: 'ws://socket.test' },
+    { AP_APP_ID: '../invalid' },
+    { INTERNAL_GRAY_IPS: 'local' },
+    { TRUST_DOMAIN_HEADER: 'sometimes' },
+    { LANE_API_URL: 'https://user:secret@lane.test/api' },
+  ])
+    assert.throws(() => loadConfig(env));
+});
